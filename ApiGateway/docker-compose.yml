@@ -1,0 +1,31 @@
+version: '3.8'
+
+services:
+  # Banco de Dados para armazenar logs e status
+  postgres:
+    image: postgres:15-alpine
+    container_name: notificacoes_db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: adminpassword
+      POSTGRES_DB: NotificationSystemDb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Sistema de Filas (Message Broker)
+  rabbitmq:
+    image: rabbitmq:3-management-alpine # A versão 'management' inclui a interface gráfica
+    container_name: notificacoes_queue
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: adminpassword
+    ports:
+      - "5672:5672"   # Porta AMQP para a API C# publicar as mensagens
+      - "15672:15672" # Porta HTTP para acessar o painel de controle no navegador
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16
+    container_name: sistema_notificacoes_db
+    environment:
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=adminpassword
+      - POSTGRES_DB=NotificationSystemDb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - notification_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d NotificationSystemDb"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: sistema_notificacoes_rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=adminpassword
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - notification_network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  apigateway:
+    build:
+      context: ./ApiGateway
+      dockerfile: Dockerfile
+    container_name: sistema_notificacoes_api
+    ports:
+      - "5206:5206"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:5206
+      - ConnectionStrings__DefaultConnection=Host=db;Database=NotificationSystemDb;Username=admin;Password=adminpassword
+      - RABBITMQ_HOST=rabbitmq
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - notification_network
+
+  worker:
+    build:
+      context: ./NotificationWorker
+      dockerfile: Dockerfile
+    container_name: sistema_notificacoes_worker
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=db;Database=NotificationSystemDb;Username=admin;Password=adminpassword
+      - RABBITMQ_HOST=rabbitmq
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - notification_network
+
+volumes:
+  postgres_data:
+
+networks:
+  notification_network:
+    driver: bridge
